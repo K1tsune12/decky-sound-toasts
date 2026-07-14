@@ -41,13 +41,6 @@ Steam occasionally adds new notification types; unmapped ones fall back to
 **General**. Enable **Debug: log eType** to print each notification's real type
 id to the console and adjust the mapping in [`src/categories.ts`](src/categories.ts).
 
-### Why sounds only (not position)
-
-Moving toasts to another corner — like the desktop plugin does — isn't feasible
-on the Deck: in Game Mode each toast renders in a separate, isolated compositor
-window that a plugin can't reach, and there is no native position setting. So
-this plugin focuses on sound.
-
 ## Build
 
 ```bash
