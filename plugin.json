@@ -1,0 +1,11 @@
+{
+  "name": "Sound Toasts",
+  "author": "K1tsune12",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["notifications", "qol", "customization"],
+    "description": "Play custom, per-category notification sounds on the Steam Deck.",
+    "image": ""
+  }
+}

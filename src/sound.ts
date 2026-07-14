@@ -1,0 +1,199 @@
+// Replaces Steam's notification sound with a custom, per-category one by
+// wrapping NotificationStore.PlayNotificationSound(e). That method lives on the
+// store prototype (writable + configurable) and receives the notification, whose
+// `e.eType` is our category key. When a category has a custom sound enabled we
+// play ours and skip the original (suppressing the native sound); otherwise we
+// call through untouched.
+//
+// Sound files are read by the Python backend and returned as data: URIs (CEF
+// can't load raw filesystem paths in <audio>), cached in memory for instant
+// playback. All hooking is wrapped so a failure never blocks the plugin load.
+// (ProcessNotification is deliberately not patched — it's a read-only,
+// non-configurable property on the store.)
+
+import { call } from '@decky/api';
+
+import { SoundCategory, categoryForEType } from './categories';
+import { getSettings } from './settings';
+
+declare global {
+  interface Window {
+    NotificationStore: any;
+  }
+}
+
+interface SoundDataRes {
+  ok: boolean;
+  uri?: string;
+  error?: string;
+}
+
+const PROP = 'PlayNotificationSound';
+
+// Walk the prototype chain to find the object that actually owns `prop`.
+function findOwner(obj: any, prop: string): any {
+  let o = obj;
+  while (o) {
+    if (Object.prototype.hasOwnProperty.call(o, prop)) return o;
+    o = Object.getPrototypeOf(o);
+  }
+  return null;
+}
+
+export class SoundCustomizer {
+  private restore?: () => void;
+  private audio?: HTMLAudioElement;
+  // path -> data: URI (loaded via the backend)
+  private cache = new Map<string, string>();
+  private loading = new Set<string>();
+
+  init(): boolean {
+    try {
+      const store = window.NotificationStore;
+      if (!store) {
+        console.warn('[sound-toasts] NotificationStore missing; sound disabled');
+        return false;
+      }
+
+      const owner = findOwner(store, PROP);
+      const orig = owner?.[PROP];
+      if (typeof orig !== 'function') {
+        console.warn('[sound-toasts] PlayNotificationSound not found; sound disabled');
+        return false;
+      }
+
+      const desc = Object.getOwnPropertyDescriptor(owner, PROP);
+      const self = this;
+
+      const patched = function (this: any, ...args: any[]) {
+        try {
+          if (self.handleAndMaybeSuppress(args)) return; // custom sound played
+        } catch (e) {
+          console.error('[sound-toasts] sound handler error', e);
+        }
+        return orig.apply(this, args);
+      };
+      try {
+        patched.toString = () => orig.toString();
+      } catch {
+        /* ignore */
+      }
+
+      if (desc && (desc.writable || typeof desc.set === 'function')) {
+        owner[PROP] = patched;
+        this.restore = () => {
+          owner[PROP] = orig;
+        };
+      } else if (!desc || desc.configurable) {
+        Object.defineProperty(owner, PROP, {
+          value: patched,
+          writable: true,
+          configurable: true,
+          enumerable: desc?.enumerable ?? false,
+        });
+        this.restore = () => {
+          if (desc) Object.defineProperty(owner, PROP, desc);
+          else delete owner[PROP];
+        };
+      } else {
+        console.warn('[sound-toasts] PlayNotificationSound is read-only & non-configurable; sound disabled');
+        return false;
+      }
+
+      // Warm the cache for every enabled category so real notifications play instantly.
+      this.preloadEnabled();
+      return true;
+    } catch (e) {
+      console.error('[sound-toasts] failed to hook PlayNotificationSound; sound disabled', e);
+      return false;
+    }
+  }
+
+  /** Load (and cache) the data: URI for a filesystem path. Safe to call repeatedly. */
+  async preload(path: string): Promise<string | undefined> {
+    if (!path) return undefined;
+    const cached = this.cache.get(path);
+    if (cached) return cached;
+    if (this.loading.has(path)) return undefined;
+    this.loading.add(path);
+    try {
+      const res = await call<[string], SoundDataRes>('read_sound_data_uri', path);
+      if (res?.ok && res.uri) {
+        this.cache.set(path, res.uri);
+        return res.uri;
+      }
+      console.warn(`[sound-toasts] could not load sound "${path}": ${res?.error}`);
+      return undefined;
+    } catch (e) {
+      console.error('[sound-toasts] backend read_sound_data_uri failed', e);
+      return undefined;
+    } finally {
+      this.loading.delete(path);
+    }
+  }
+
+  private preloadEnabled(): void {
+    const s = getSettings();
+    for (const cfg of Object.values(s.sounds)) {
+      if (cfg.enabled && cfg.path) void this.preload(cfg.path);
+    }
+  }
+
+  /** @returns true if we played a custom sound and the native one should be suppressed. */
+  private handleAndMaybeSuppress(args: any[]): boolean {
+    const notification = args?.[0];
+    const eType: number | undefined = notification?.eType;
+    const s = getSettings();
+
+    if (s.debugLogEType) {
+      console.log(`[sound-toasts] PlayNotificationSound eType=${eType} -> ${categoryForEType(eType)}`);
+    }
+
+    if (!s.soundEnabled) return false;
+
+    const category = categoryForEType(eType);
+    const cfg = s.sounds[category];
+    if (!cfg?.enabled || !cfg.path) return false;
+
+    const uri = this.cache.get(cfg.path);
+    if (!uri) {
+      // Not cached yet — kick off a load for next time and let the native sound play now.
+      void this.preload(cfg.path);
+      return false;
+    }
+    this.playUri(uri, cfg.volume);
+    return true;
+  }
+
+  /** Play the sound configured for a category (used by the "Test" buttons). */
+  async playCategory(category: SoundCategory): Promise<void> {
+    const cfg = getSettings().sounds[category];
+    if (!cfg?.path) return;
+    const uri = this.cache.get(cfg.path) ?? (await this.preload(cfg.path));
+    if (uri) this.playUri(uri, cfg.volume);
+  }
+
+  private playUri(uri: string, volume: number): void {
+    try {
+      if (!this.audio) this.audio = new Audio();
+      this.audio.src = uri;
+      this.audio.volume = Math.max(0, Math.min(1, volume));
+      this.audio.currentTime = 0;
+      void this.audio.play();
+    } catch (e) {
+      console.error('[sound-toasts] failed to play sound', e);
+    }
+  }
+
+  deinit(): void {
+    try {
+      this.restore?.();
+    } catch (e) {
+      console.error('[sound-toasts] failed to restore PlayNotificationSound', e);
+    }
+    this.restore = undefined;
+    this.audio = undefined;
+    this.cache.clear();
+    this.loading.clear();
+  }
+}
