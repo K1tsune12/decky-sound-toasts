@@ -171,7 +171,7 @@ function SettingsPanel() {
             layout="below"
             onClick={() =>
               toaster.toast({
-                title: 'Sound Toasts',
+                title: 'Decky Sound Toasts',
                 body: 'This is a test notification.',
               })
             }
@@ -191,8 +191,8 @@ export default definePlugin(() => {
   }
 
   return {
-    name: 'Sound Toasts',
-    titleView: <div className={staticClasses.Title}>Sound Toasts</div>,
+    name: 'Decky Sound Toasts',
+    titleView: <div className={staticClasses.Title}>Decky Sound Toasts</div>,
     content: <SettingsPanel />,
     icon: <FaBell />,
     onDismount() {

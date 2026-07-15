@@ -1,4 +1,4 @@
-# Sound Toasts
+# Decky Sound Toasts
 
 A [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin that
 plays a **custom, per-category sound** for Steam Deck notification toasts.

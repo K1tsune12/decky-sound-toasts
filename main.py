@@ -1,4 +1,4 @@
-"""Sound Toasts backend: serves bundled and user-picked audio files to the
+"""Decky Sound Toasts backend: serves bundled and user-picked audio files to the
 frontend as data: URIs (CEF can't load raw filesystem paths in <audio>)."""
 
 import base64
@@ -60,13 +60,13 @@ class Plugin:
     """Decky plugin entry point."""
 
     async def _main(self):
-        decky.logger.info("Sound Toasts backend loaded")
+        decky.logger.info("Decky Sound Toasts backend loaded")
 
     async def _unload(self):
-        decky.logger.info("Sound Toasts backend unloaded")
+        decky.logger.info("Decky Sound Toasts backend unloaded")
 
     async def _uninstall(self):
-        decky.logger.info("Sound Toasts uninstalled")
+        decky.logger.info("Decky Sound Toasts uninstalled")
 
     async def list_builtin_sounds(self):
         """List the sounds bundled with the plugin: [{id, name}, ...]."""
