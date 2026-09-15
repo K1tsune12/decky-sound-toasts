@@ -29,6 +29,9 @@ interface SoundDataRes {
 }
 
 const PROP = 'PlayNotificationSound';
+// Steam plays a separate native "shutter" sound here (gated by the
+// enable_screenshot_sound client setting), independent of the toast.
+const SCREENSHOT_PROP = 'OnScreenshotStarted';
 
 // Walk the prototype chain to find the object that actually owns `prop`.
 function findOwner(obj: any, prop: string): any {
@@ -42,6 +45,7 @@ function findOwner(obj: any, prop: string): any {
 
 export class SoundCustomizer {
   private restore?: () => void;
+  private restoreScreenshot?: () => void;
   private audio?: HTMLAudioElement;
   // path -> data: URI (loaded via the backend)
   private cache = new Map<string, string>();
@@ -100,12 +104,63 @@ export class SoundCustomizer {
         return false;
       }
 
+      // Also suppress Steam's native screenshot "shutter" sound when a custom
+      // screenshot sound is set — ours plays via the toast, so without this you'd
+      // hear BOTH. Survives Steam updates that re-enable enable_screenshot_sound.
+      this.hookScreenshotShutter(store);
+
       // Warm the cache for every enabled category so real notifications play instantly.
       this.preloadEnabled();
       return true;
     } catch (e) {
       console.error('[sound-toasts] failed to hook PlayNotificationSound; sound disabled', e);
       return false;
+    }
+  }
+
+  /** Suppress the native screenshot shutter sound when a custom one is configured. */
+  private hookScreenshotShutter(store: any): void {
+    try {
+      const owner = findOwner(store, SCREENSHOT_PROP);
+      const orig = owner?.[SCREENSHOT_PROP];
+      if (typeof orig !== 'function') return;
+
+      const patched = function (this: any, ...args: any[]) {
+        try {
+          const s = getSettings();
+          const cfg = s.sounds.screenshots;
+          if (s.soundEnabled && cfg?.enabled && cfg.path) return; // suppress; custom plays via toast
+        } catch (e) {
+          console.error('[sound-toasts] screenshot shutter handler error', e);
+        }
+        return orig.apply(this, args);
+      };
+      try {
+        patched.toString = () => orig.toString();
+      } catch {
+        /* ignore */
+      }
+
+      const desc = Object.getOwnPropertyDescriptor(owner, SCREENSHOT_PROP);
+      if (desc && (desc.writable || typeof desc.set === 'function')) {
+        owner[SCREENSHOT_PROP] = patched;
+        this.restoreScreenshot = () => {
+          owner[SCREENSHOT_PROP] = orig;
+        };
+      } else if (!desc || desc.configurable) {
+        Object.defineProperty(owner, SCREENSHOT_PROP, {
+          value: patched,
+          writable: true,
+          configurable: true,
+          enumerable: desc?.enumerable ?? false,
+        });
+        this.restoreScreenshot = () => {
+          if (desc) Object.defineProperty(owner, SCREENSHOT_PROP, desc);
+          else delete owner[SCREENSHOT_PROP];
+        };
+      }
+    } catch (e) {
+      console.error('[sound-toasts] failed to hook OnScreenshotStarted', e);
     }
   }
 
@@ -191,7 +246,13 @@ export class SoundCustomizer {
     } catch (e) {
       console.error('[sound-toasts] failed to restore PlayNotificationSound', e);
     }
+    try {
+      this.restoreScreenshot?.();
+    } catch (e) {
+      console.error('[sound-toasts] failed to restore OnScreenshotStarted', e);
+    }
     this.restore = undefined;
+    this.restoreScreenshot = undefined;
     this.audio = undefined;
     this.cache.clear();
     this.loading.clear();
