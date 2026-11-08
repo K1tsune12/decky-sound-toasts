@@ -23,6 +23,8 @@ export interface NotifSettings {
   sounds: Record<SoundCategory, CategorySound>;
   /** Log each incoming notification's eType to the console (helps mapping). */
   debugLogEType: boolean;
+  /** Master volume, 0..100. Scales every category's own volume. */
+  masterVolume: number;
 }
 
 function defaultCategorySound(): CategorySound {
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: NotifSettings = {
   soundEnabled: false,
   sounds: defaultSounds(),
   debugLogEType: false,
+  masterVolume: 100,
 };
 
 const STORAGE_KEY = 'sound-toasts:settings';
@@ -61,6 +64,13 @@ function hydrate(raw: Partial<NotifSettings>): NotifSettings {
     sounds[c] = { ...defaultCategorySound(), ...(sounds[c] ?? {}) };
   }
   return { ...DEFAULT_SETTINGS, ...raw, sounds };
+}
+
+/** Final playback volume (0..1) for a category volume, after the master volume. */
+export function effectiveVolume(categoryVolume: number): number {
+  const master = getSettings().masterVolume;
+  const scale = typeof master === 'number' && Number.isFinite(master) ? master / 100 : 1;
+  return categoryVolume * scale;
 }
 
 export function getSettings(): NotifSettings {

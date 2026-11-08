@@ -1,14 +1,21 @@
 import { FileSelectionType, call, definePlugin, openFilePicker, toaster } from '@decky/api';
 import {
   ButtonItem,
+  DialogBody,
+  DialogButton,
+  DialogFooter,
+  DialogHeader,
   DropdownItem,
+  Focusable,
+  ModalRoot,
   PanelSection,
   PanelSectionRow,
   SliderField,
   ToggleField,
+  showModal,
   staticClasses,
 } from '@decky/ui';
-import { FC, useEffect, useState } from 'react';
+import { CSSProperties, FC, useEffect, useState } from 'react';
 import { FaBell } from 'react-icons/fa';
 
 import { CATEGORY_LABELS, CATEGORY_ORDER, SoundCategory } from './categories';
@@ -36,7 +43,8 @@ function basename(p: string): string {
 
 const isFilePath = (p: string) => !!p && !p.startsWith(BUILTIN_PREFIX);
 
-function CategorySoundRow({
+/** Sound picker, file, volume and test for one category (shown inside the Edit modal). */
+function CategorySoundControls({
   category,
   settings,
   builtins,
@@ -62,15 +70,15 @@ function CategorySoundRow({
         FileSelectionType.FILE,
         isFilePath(cfg.path) ? cfg.path : START_PATH,
         true, // includeFiles
-        true, // includeFolders — show folders so you can navigate into them
+        true, // includeFolders: show folders so you can navigate into them
         undefined, // filter
         AUDIO_EXTENSIONS, // extension dropdown
         false, // showHiddenFiles
-        true, // allowAllFiles — lets you switch off the audio filter if needed
+        true, // allowAllFiles: lets you switch off the audio filter if needed
       );
       if (res?.path) setPath(res.path);
     } catch {
-      // picker cancelled — nothing to do
+      // picker cancelled, nothing to do
     }
   };
 
@@ -82,50 +90,127 @@ function CategorySoundRow({
   const selected = cfg.path?.startsWith(BUILTIN_PREFIX) ? cfg.path : fileChosen ? CUSTOM : undefined;
 
   return (
-    <PanelSection title={t(CATEGORY_LABELS[category])}>
+    <>
+      <DropdownItem
+        label={t('row.sound')}
+        disabled={disabled}
+        strDefaultLabel={t('row.chooseSound')}
+        selectedOption={selected}
+        rgOptions={options}
+        onChange={(o) => (o.data === CUSTOM ? void pickFile() : setPath(o.data as string))}
+      />
+      {fileChosen && (
+        <ButtonItem layout="below" disabled={disabled} onClick={() => void pickFile()}>
+          {t('row.changeFile')}
+        </ButtonItem>
+      )}
+      <SliderField
+        label={t('row.volume')}
+        disabled={disabled}
+        value={Math.round(cfg.volume * 100)}
+        min={0}
+        max={100}
+        step={5}
+        showValue
+        onChange={(v) => onChange(saveCategorySound(category, { volume: v / 100 }))}
+      />
+      <ButtonItem layout="below" disabled={!cfg.path} onClick={() => void sound?.playCategory(category)}>
+        {t('row.test')}
+      </ButtonItem>
+    </>
+  );
+}
+
+/** Modal with one category's sound settings. Keeps its own copy of the settings and reports changes back. */
+function CategoryEditModal({
+  category,
+  builtins,
+  onChange,
+  closeModal,
+}: {
+  category: SoundCategory;
+  builtins: BuiltinSound[];
+  onChange: (next: NotifSettings) => void;
+  closeModal?: () => void;
+}) {
+  useLanguage();
+  const [s, setS] = useState<NotifSettings>(() => getSettings());
+  const change = (next: NotifSettings) => {
+    setS(next);
+    onChange(next);
+  };
+  return (
+    <ModalRoot closeModal={closeModal}>
+      <DialogHeader>{t(CATEGORY_LABELS[category])}</DialogHeader>
+      <DialogBody>
+        <CategorySoundControls category={category} settings={s} builtins={builtins} onChange={change} />
+      </DialogBody>
+      <DialogFooter>
+        <DialogButton onClick={() => closeModal?.()}>{t('modal.close')}</DialogButton>
+      </DialogFooter>
+    </ModalRoot>
+  );
+}
+
+/** Display name of the sound chosen for a category. */
+function soundLabel(path: string, builtins: BuiltinSound[]): string {
+  if (!path) return t('row.noSound');
+  if (path.startsWith(BUILTIN_PREFIX)) {
+    const id = path.slice(BUILTIN_PREFIX.length);
+    return builtinSoundName(id, builtins.find((b) => b.id === id)?.name ?? id);
+  }
+  return basename(path);
+}
+
+const SMALL_BUTTON: CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  height: '28px',
+  padding: '0 8px',
+  fontSize: '13px',
+  lineHeight: '28px',
+};
+
+/** One compact row per category: enable toggle (with the sound's name) plus Test and Edit. */
+function CategoryRow({
+  category,
+  settings,
+  builtins,
+  onChange,
+}: {
+  category: SoundCategory;
+  settings: NotifSettings;
+  builtins: BuiltinSound[];
+  onChange: (next: NotifSettings) => void;
+}) {
+  useLanguage();
+  const cfg = settings.sounds[category];
+
+  const openEdit = () =>
+    showModal(<CategoryEditModal category={category} builtins={builtins} onChange={onChange} />);
+
+  return (
+    <>
       <PanelSectionRow>
         <ToggleField
-          label={t('row.enabled')}
+          label={t(CATEGORY_LABELS[category])}
+          description={soundLabel(cfg.path, builtins)}
           disabled={!settings.soundEnabled}
           checked={cfg.enabled}
           onChange={(v) => onChange(saveCategorySound(category, { enabled: v }))}
         />
       </PanelSectionRow>
       <PanelSectionRow>
-        <DropdownItem
-          label={t('row.sound')}
-          disabled={disabled}
-          strDefaultLabel={t('row.chooseSound')}
-          selectedOption={selected}
-          rgOptions={options}
-          onChange={(o) => (o.data === CUSTOM ? void pickFile() : setPath(o.data as string))}
-        />
+        <Focusable flow-children="horizontal" style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+          <DialogButton style={SMALL_BUTTON} disabled={!cfg.path} onClick={() => void sound?.playCategory(category)}>
+            {t('row.test')}
+          </DialogButton>
+          <DialogButton style={SMALL_BUTTON} onClick={openEdit}>
+            {t('row.edit')}
+          </DialogButton>
+        </Focusable>
       </PanelSectionRow>
-      {fileChosen && (
-        <PanelSectionRow>
-          <ButtonItem layout="below" disabled={disabled} onClick={() => void pickFile()}>
-            {t('row.changeFile')}
-          </ButtonItem>
-        </PanelSectionRow>
-      )}
-      <PanelSectionRow>
-        <SliderField
-          label={t('row.volume')}
-          disabled={disabled}
-          value={Math.round(cfg.volume * 100)}
-          min={0}
-          max={100}
-          step={5}
-          showValue
-          onChange={(v) => onChange(saveCategorySound(category, { volume: v / 100 }))}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ButtonItem layout="below" disabled={!cfg.path} onClick={() => void sound?.playCategory(category)}>
-          {t('row.test')}
-        </ButtonItem>
-      </PanelSectionRow>
-    </PanelSection>
+    </>
   );
 }
 
@@ -155,18 +240,25 @@ function SettingsPanel() {
           />
         </PanelSectionRow>
         <PanelSectionRow>
-          <ToggleField
-            label={t('main.debug')}
-            description={t('main.debugDesc')}
-            checked={s.debugLogEType}
-            onChange={(v) => update({ debugLogEType: v })}
+          <SliderField
+            label={t('main.masterVolume')}
+            description={t('main.masterVolumeDesc')}
+            disabled={!s.soundEnabled}
+            value={s.masterVolume}
+            min={0}
+            max={100}
+            step={5}
+            showValue
+            onChange={(v) => update({ masterVolume: v })}
           />
         </PanelSectionRow>
       </PanelSection>
 
-      {CATEGORY_ORDER.map((c) => (
-        <CategorySoundRow key={c} category={c} settings={s} builtins={builtins} onChange={setS} />
-      ))}
+      <PanelSection title={t('main.categories')}>
+        {CATEGORY_ORDER.map((c) => (
+          <CategoryRow key={c} category={c} settings={s} builtins={builtins} onChange={setS} />
+        ))}
+      </PanelSection>
 
       <PanelSection title={t('preview.title')}>
         <PanelSectionRow>
@@ -181,6 +273,17 @@ function SettingsPanel() {
           >
             {t('preview.send')}
           </ButtonItem>
+        </PanelSectionRow>
+      </PanelSection>
+
+      <PanelSection title={t('advanced.title')}>
+        <PanelSectionRow>
+          <ToggleField
+            label={t('main.debug')}
+            description={t('main.debugDesc')}
+            checked={s.debugLogEType}
+            onChange={(v) => update({ debugLogEType: v })}
+          />
         </PanelSectionRow>
       </PanelSection>
       <LanguageSection />

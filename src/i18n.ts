@@ -18,14 +18,16 @@ const en = {
   'category.general': 'General (everything else)',
 
   // per-category section
-  'row.enabled': 'Enabled',
   'row.sound': 'Sound',
   'row.chooseSound': 'Choose a sound',
+  'row.noSound': 'No sound',
   'row.customNamed': 'Custom: {file}',
   'row.customFile': 'Custom file…',
   'row.changeFile': 'Change file…',
   'row.volume': 'Volume',
   'row.test': 'Test',
+  'row.edit': 'Edit',
+  'modal.close': 'Close',
 
   // built-in sounds, by file id (looked up by builtinSoundName)
   'sound.alert': 'Alert',
@@ -38,6 +40,10 @@ const en = {
   // main panel
   'main.title': 'Custom sounds',
   'main.enable': 'Enable custom notification sounds',
+  'main.masterVolume': 'Master volume',
+  'main.masterVolumeDesc': "Scales every category's volume.",
+  'main.categories': 'Categories',
+  'advanced.title': 'Advanced',
   'main.debug': 'Debug: log eType to console',
   'main.debugDesc': "Prints each notification's type id — use it to confirm the category mapping.",
   'preview.title': 'Preview',
@@ -58,14 +64,16 @@ const ptBR: Record<Key, string> = {
   'category.friendInGame': 'Amigo entrou em jogo',
   'category.general': 'Geral (todo o resto)',
 
-  'row.enabled': 'Ativado',
   'row.sound': 'Som',
   'row.chooseSound': 'Escolha um som',
+  'row.noSound': 'Sem som',
   'row.customNamed': 'Personalizado: {file}',
   'row.customFile': 'Arquivo personalizado…',
   'row.changeFile': 'Trocar arquivo…',
   'row.volume': 'Volume',
   'row.test': 'Testar',
+  'row.edit': 'Editar',
+  'modal.close': 'Fechar',
 
   'sound.alert': 'Alerta',
   'sound.chime': 'Sino',
@@ -76,6 +84,10 @@ const ptBR: Record<Key, string> = {
 
   'main.title': 'Sons personalizados',
   'main.enable': 'Ativar sons de notificação personalizados',
+  'main.masterVolume': 'Volume geral',
+  'main.masterVolumeDesc': 'Ajusta o volume de todas as categorias.',
+  'main.categories': 'Categorias',
+  'advanced.title': 'Avançado',
   'main.debug': 'Depuração: registrar o eType no console',
   'main.debugDesc': 'Mostra o ID do tipo de cada notificação, útil para conferir o mapeamento das categorias.',
   'preview.title': 'Prévia',

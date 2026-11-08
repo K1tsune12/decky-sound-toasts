@@ -14,7 +14,7 @@
 import { call } from '@decky/api';
 
 import { SoundCategory, categoryForEType } from './categories';
-import { getSettings } from './settings';
+import { effectiveVolume, getSettings } from './settings';
 
 declare global {
   interface Window {
@@ -216,7 +216,7 @@ export class SoundCustomizer {
       void this.preload(cfg.path);
       return false;
     }
-    this.playUri(uri, cfg.volume);
+    this.playUri(uri, effectiveVolume(cfg.volume));
     return true;
   }
 
@@ -225,7 +225,7 @@ export class SoundCustomizer {
     const cfg = getSettings().sounds[category];
     if (!cfg?.path) return;
     const uri = this.cache.get(cfg.path) ?? (await this.preload(cfg.path));
-    if (uri) this.playUri(uri, cfg.volume);
+    if (uri) this.playUri(uri, effectiveVolume(cfg.volume));
   }
 
   private playUri(uri: string, volume: number): void {
