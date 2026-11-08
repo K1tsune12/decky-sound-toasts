@@ -1,6 +1,6 @@
 {
   "name": "decky-sound-toasts",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Custom, per-category notification sounds for the Steam Deck",
   "type": "module",
   "scripts": {

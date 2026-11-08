@@ -6,6 +6,8 @@
 // as `eType` on the notification object passed to
 // NotificationStore.ProcessNotification.
 
+import { Key } from './i18n';
+
 export enum EClientNotificationType {
   Invalid = 0,
   DownloadComplete = 1,
@@ -86,13 +88,14 @@ export const CATEGORY_ORDER: SoundCategory[] = [
   'general',
 ];
 
-export const CATEGORY_LABELS: Record<SoundCategory, string> = {
-  messages: 'Messages',
-  achievements: 'Achievements',
-  screenshots: 'Screenshots',
-  friendOnline: 'Friend online',
-  friendInGame: 'Friend in-game',
-  general: 'General (everything else)',
+// Translation keys for each category's title (see i18n.ts).
+export const CATEGORY_LABELS: Record<SoundCategory, Key> = {
+  messages: 'category.messages',
+  achievements: 'category.achievements',
+  screenshots: 'category.screenshots',
+  friendOnline: 'category.friendOnline',
+  friendInGame: 'category.friendInGame',
+  general: 'category.general',
 };
 
 // eType -> category. Anything not listed falls back to 'general'.

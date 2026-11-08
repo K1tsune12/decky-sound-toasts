@@ -8,10 +8,11 @@ import {
   ToggleField,
   staticClasses,
 } from '@decky/ui';
-import { useEffect, useState } from 'react';
+import { FC, useEffect, useState } from 'react';
 import { FaBell } from 'react-icons/fa';
 
 import { CATEGORY_LABELS, CATEGORY_ORDER, SoundCategory } from './categories';
+import { LANGUAGE_NAMES, Lang, LangSetting, builtinSoundName, getLangSetting, initLanguage, setLangSetting, steamLanguageNow, t, useLanguage } from './i18n';
 import { NotifSettings, getSettings, saveCategorySound, saveSettings } from './settings';
 import { SoundCustomizer } from './sound';
 
@@ -46,6 +47,7 @@ function CategorySoundRow({
   builtins: BuiltinSound[];
   onChange: (next: NotifSettings) => void;
 }) {
+  useLanguage();
   const cfg = settings.sounds[category];
   const disabled = !settings.soundEnabled || !cfg.enabled;
 
@@ -74,16 +76,16 @@ function CategorySoundRow({
 
   const fileChosen = isFilePath(cfg.path);
   const options = [
-    ...builtins.map((b) => ({ data: `${BUILTIN_PREFIX}${b.id}`, label: b.name })),
-    { data: CUSTOM, label: fileChosen ? `Custom: ${basename(cfg.path)}` : 'Custom file…' },
+    ...builtins.map((b) => ({ data: `${BUILTIN_PREFIX}${b.id}`, label: builtinSoundName(b.id, b.name) })),
+    { data: CUSTOM, label: fileChosen ? t('row.customNamed', { file: basename(cfg.path) }) : t('row.customFile') },
   ];
   const selected = cfg.path?.startsWith(BUILTIN_PREFIX) ? cfg.path : fileChosen ? CUSTOM : undefined;
 
   return (
-    <PanelSection title={CATEGORY_LABELS[category]}>
+    <PanelSection title={t(CATEGORY_LABELS[category])}>
       <PanelSectionRow>
         <ToggleField
-          label="Enabled"
+          label={t('row.enabled')}
           disabled={!settings.soundEnabled}
           checked={cfg.enabled}
           onChange={(v) => onChange(saveCategorySound(category, { enabled: v }))}
@@ -91,9 +93,9 @@ function CategorySoundRow({
       </PanelSectionRow>
       <PanelSectionRow>
         <DropdownItem
-          label="Sound"
+          label={t('row.sound')}
           disabled={disabled}
-          strDefaultLabel="Choose a sound"
+          strDefaultLabel={t('row.chooseSound')}
           selectedOption={selected}
           rgOptions={options}
           onChange={(o) => (o.data === CUSTOM ? void pickFile() : setPath(o.data as string))}
@@ -102,13 +104,13 @@ function CategorySoundRow({
       {fileChosen && (
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={disabled} onClick={() => void pickFile()}>
-            Change file…
+            {t('row.changeFile')}
           </ButtonItem>
         </PanelSectionRow>
       )}
       <PanelSectionRow>
         <SliderField
-          label="Volume"
+          label={t('row.volume')}
           disabled={disabled}
           value={Math.round(cfg.volume * 100)}
           min={0}
@@ -120,7 +122,7 @@ function CategorySoundRow({
       </PanelSectionRow>
       <PanelSectionRow>
         <ButtonItem layout="below" disabled={!cfg.path} onClick={() => void sound?.playCategory(category)}>
-          Test
+          {t('row.test')}
         </ButtonItem>
       </PanelSectionRow>
     </PanelSection>
@@ -128,6 +130,7 @@ function CategorySoundRow({
 }
 
 function SettingsPanel() {
+  useLanguage();
   const [s, setS] = useState<NotifSettings>(() => getSettings());
   const [builtins, setBuiltins] = useState<BuiltinSound[]>([]);
 
@@ -143,18 +146,18 @@ function SettingsPanel() {
 
   return (
     <>
-      <PanelSection title="Custom sounds">
+      <PanelSection title={t('main.title')}>
         <PanelSectionRow>
           <ToggleField
-            label="Enable custom notification sounds"
+            label={t('main.enable')}
             checked={s.soundEnabled}
             onChange={(v) => update({ soundEnabled: v })}
           />
         </PanelSectionRow>
         <PanelSectionRow>
           <ToggleField
-            label="Debug: log eType to console"
-            description="Prints each notification's type id — use it to confirm the category mapping."
+            label={t('main.debug')}
+            description={t('main.debugDesc')}
             checked={s.debugLogEType}
             onChange={(v) => update({ debugLogEType: v })}
           />
@@ -165,26 +168,57 @@ function SettingsPanel() {
         <CategorySoundRow key={c} category={c} settings={s} builtins={builtins} onChange={setS} />
       ))}
 
-      <PanelSection title="Preview">
+      <PanelSection title={t('preview.title')}>
         <PanelSectionRow>
           <ButtonItem
             layout="below"
             onClick={() =>
               toaster.toast({
                 title: 'Decky Sound Toasts',
-                body: 'This is a test notification.',
+                body: t('preview.toastBody'),
               })
             }
           >
-            Send test notification
+            {t('preview.send')}
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
+      <LanguageSection />
     </>
   );
 }
 
+/** Language: automatic (Steam's) or picked here. */
+const LanguageSection: FC = () => {
+  const lang = useLanguage();
+  const [setting, setSetting] = useState<LangSetting>(getLangSetting);
+  const [steamLang, setSteamLang] = useState<Lang>(lang);
+  useEffect(() => {
+    void steamLanguageNow().then(setSteamLang);
+  }, []);
+  return (
+    <PanelSection title={t('lang.title')}>
+      <PanelSectionRow>
+        <DropdownItem
+          label={t('lang.label')}
+          rgOptions={[
+            { data: 'auto', label: t('lang.auto', { lang: LANGUAGE_NAMES[steamLang] }) },
+            { data: 'en', label: LANGUAGE_NAMES.en },
+            { data: 'pt-BR', label: LANGUAGE_NAMES['pt-BR'] },
+          ]}
+          selectedOption={setting}
+          onChange={(o) => {
+            setSetting(o.data as LangSetting);
+            void setLangSetting(o.data as LangSetting);
+          }}
+        />
+      </PanelSectionRow>
+    </PanelSection>
+  );
+};
+
 export default definePlugin(() => {
+  void initLanguage();
   sound = new SoundCustomizer();
   if (!sound.init()) {
     console.warn('[sound-toasts] custom sounds disabled this session (see logs above)');
