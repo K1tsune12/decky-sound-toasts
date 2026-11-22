@@ -22,6 +22,7 @@ import { CATEGORY_LABELS, CATEGORY_ORDER, SoundCategory } from './categories';
 import { LANGUAGE_NAMES, Lang, LangSetting, builtinSoundName, getLangSetting, initLanguage, setLangSetting, steamLanguageNow, t, useLanguage } from './i18n';
 import { NotifSettings, getSettings, saveCategorySound, saveSettings } from './settings';
 import { SoundCustomizer } from './sound';
+import { UpdateCheckButton } from './updateCheck';
 
 const AUDIO_EXTENSIONS = ['mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac', 'webm'];
 const START_PATH = '/home/deck';
@@ -215,7 +216,7 @@ function CategoryRow({
 }
 
 function SettingsPanel() {
-  useLanguage();
+  const lang = useLanguage();
   const [s, setS] = useState<NotifSettings>(() => getSettings());
   const [builtins, setBuiltins] = useState<BuiltinSound[]>([]);
 
@@ -287,6 +288,9 @@ function SettingsPanel() {
         </PanelSectionRow>
       </PanelSection>
       <LanguageSection />
+      <PanelSection>
+        <UpdateCheckButton repo="K1tsune12/decky-sound-toasts" pluginName="Decky Sound Toasts" lang={lang} />
+      </PanelSection>
     </>
   );
 }
