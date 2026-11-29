@@ -15,6 +15,9 @@ Inspired by [kitsune-notifications](https://github.com/K1tsune12/kitsune-notific
 - **Custom file** — or pick your own `.mp3/.ogg/.wav/...` with the Deck's file
   browser (folder navigation + extension filter).
 - **Per-category volume** and a **Test** button for each category.
+- **Works with Decky Trophy Toasts** — while it plays its own achievement sound,
+  the achievement sound here is skipped, so only one plays. If its sound fails,
+  this one plays instead.
 
 ## How it works
 

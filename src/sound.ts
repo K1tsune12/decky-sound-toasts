@@ -33,6 +33,19 @@ const PROP = 'PlayNotificationSound';
 // enable_screenshot_sound client setting), independent of the toast.
 const SCREENSHOT_PROP = 'OnScreenshotStarted';
 
+/** Whether Decky Trophy Toasts currently owns the achievement sound. Older
+ *  versions only expose `active` and always swallow Steam's achievement sound. */
+function trophyToastsOwnsSound(): boolean {
+  try {
+    const api = (window as any).__kitsuneAchievementToasts;
+    if (!api) return false;
+    if (typeof api.handlesAchievementSound === 'function') return !!api.handlesAchievementSound();
+    return !!api.active;
+  } catch {
+    return false;
+  }
+}
+
 // Walk the prototype chain to find the object that actually owns `prop`.
 function findOwner(obj: any, prop: string): any {
   let o = obj;
@@ -68,10 +81,13 @@ export class SoundCustomizer {
 
       const desc = Object.getOwnPropertyDescriptor(owner, PROP);
       const self = this;
+      // Unloading only goes inert when another plugin patched on top of us; putting
+      // `orig` back then would also tear that plugin's hook out of the chain.
+      let live = true;
 
       const patched = function (this: any, ...args: any[]) {
         try {
-          if (self.handleAndMaybeSuppress(args)) return; // custom sound played
+          if (live && self.handleAndMaybeSuppress(args)) return; // custom sound played
         } catch (e) {
           console.error('[sound-toasts] sound handler error', e);
         }
@@ -86,7 +102,8 @@ export class SoundCustomizer {
       if (desc && (desc.writable || typeof desc.set === 'function')) {
         owner[PROP] = patched;
         this.restore = () => {
-          owner[PROP] = orig;
+          live = false;
+          if (owner[PROP] === patched) owner[PROP] = orig;
         };
       } else if (!desc || desc.configurable) {
         Object.defineProperty(owner, PROP, {
@@ -96,6 +113,8 @@ export class SoundCustomizer {
           enumerable: desc?.enumerable ?? false,
         });
         this.restore = () => {
+          live = false;
+          if (owner[PROP] !== patched) return;
           if (desc) Object.defineProperty(owner, PROP, desc);
           else delete owner[PROP];
         };
@@ -124,10 +143,12 @@ export class SoundCustomizer {
       const owner = findOwner(store, SCREENSHOT_PROP);
       const orig = owner?.[SCREENSHOT_PROP];
       if (typeof orig !== 'function') return;
+      let live = true;
 
       const patched = function (this: any, ...args: any[]) {
         try {
           const s = getSettings();
+          if (!live) return orig.apply(this, args);
           const cfg = s.sounds.screenshots;
           if (s.soundEnabled && cfg?.enabled && cfg.path) return; // suppress; custom plays via toast
         } catch (e) {
@@ -145,7 +166,8 @@ export class SoundCustomizer {
       if (desc && (desc.writable || typeof desc.set === 'function')) {
         owner[SCREENSHOT_PROP] = patched;
         this.restoreScreenshot = () => {
-          owner[SCREENSHOT_PROP] = orig;
+          live = false;
+          if (owner[SCREENSHOT_PROP] === patched) owner[SCREENSHOT_PROP] = orig;
         };
       } else if (!desc || desc.configurable) {
         Object.defineProperty(owner, SCREENSHOT_PROP, {
@@ -155,6 +177,8 @@ export class SoundCustomizer {
           enumerable: desc?.enumerable ?? false,
         });
         this.restoreScreenshot = () => {
+          live = false;
+          if (owner[SCREENSHOT_PROP] !== patched) return;
           if (desc) Object.defineProperty(owner, SCREENSHOT_PROP, desc);
           else delete owner[SCREENSHOT_PROP];
         };
@@ -207,6 +231,11 @@ export class SoundCustomizer {
     if (!s.soundEnabled) return false;
 
     const category = categoryForEType(eType);
+    // Decky Trophy Toasts plays its own achievement sound and swallows Steam's
+    // further down this same chain: pass the call on without playing ours. If its
+    // sound cannot play it replays this call with the claim released, so ours
+    // (or Steam's) still plays as the fallback.
+    if (category === 'achievements' && trophyToastsOwnsSound()) return false;
     const cfg = s.sounds[category];
     if (!cfg?.enabled || !cfg.path) return false;
 
