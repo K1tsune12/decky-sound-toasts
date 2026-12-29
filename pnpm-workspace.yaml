@@ -1,0 +1,6 @@
+# Never install packages published too recently.
+minimumReleaseAgeStrict: true
+# Patched versions of build-time dependencies pulled in by @decky/rollup and shx.
+overrides:
+  "brace-expansion@1": ^1.1.21
+  "glob@10": ^15.0.17
